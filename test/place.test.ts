@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { placeOfSession } from '../place.ts'
+import { spaceOfPlace, type TreeAt } from '../store.ts'
 import type { HostAsk } from '../rev/vision.ts'
 
 /** A host that answers `sessions.placeOf` with `place`, and records what it was asked. */
@@ -34,4 +35,20 @@ describe('where a conversation is placed, asked of the host (sessions.placeOf)',
   test('with no host at all (the tests ask a port nothing listens on): unplaced', async () => {
     expect(await placeOfSession('/p', 's-1')).toBeNull()
   })
+})
+
+/* Protocol 2.144.0: the host says the space at any depth, Root included, and `next` walks from it. */
+const AT: TreeAt = {
+  tree: [{ id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [{ id: 'form', name: 'Form', children: [] }] }] }],
+  holds: [],
+}
+
+describe('the space the host says (protocol 2.144.0)', () => {
+  for (const [label, space] of [['Root', []], ['depth 1', ['auth']], ['depth 3', ['auth', 'login', 'form']]] as [string, string[]][]) {
+    test(`${label}: the place carries the space, and that is where next walks from`, async () => {
+      const place = await placeOfSession('/p', 's-1', host({ epic: space[0] ?? null, parts: space[1] ? [space[1]] : [], kehikko: 'k1', space }))
+      expect(place?.space).toEqual(space)
+      expect(spaceOfPlace(AT, place)).toEqual(space)
+    })
+  }
 })
