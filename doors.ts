@@ -1,4 +1,4 @@
-import { DOOR_PROJECT_SAYS, KEHIKOT_DIR, doorContext, manifestSchema, type Manifest } from 'kehikot-module-protocol'
+import { DOOR_PROJECT_SAYS, KEHIKOT_DIR, doorContext, doorSpaceOf, inSubtree, manifestSchema, spaceArgument, type Manifest } from 'kehikot-module-protocol'
 import { establishBuild, hostVouches, mintTicket, refuseTicket, sameTicket, settingsDoor, type Reply, type Stream } from 'kehikot-module-protocol/serve'
 
 import { act, done, linkIssue, moveFailedFor, published, realNeeds, say, withMoves, type Act, type Needs } from './factory.ts'
@@ -15,7 +15,8 @@ import { describeStage, isRunning } from './job/flow.ts'
 import type { Job } from './job/shape.ts'
 import { DECLARED, ID, JOBS_ROUTE, VERSION } from './manifest.ts'
 import { serveFrom, servedOrigin, skillAt, skillDeclarations } from './skills.ts'
-import { jobFiles, listJobs, projectRoot, readJob, readJobFile, readJson, readQueue, readSettings, writeSettings } from './store.ts'
+import { jobFiles, listJobs, projectRoot, readJob, readJobFile, readJson, readQueue, readSettings, spaceOfPlace, writeSettings, type TreeAt } from './store.ts'
+import { treeOf } from './place.ts'
 import { SETTINGS, SETTINGS_FILE, valuesOf, withValue } from './settings.ts'
 import { lately } from './transcript.ts'
 import { watchProject } from './watch.ts'
@@ -117,6 +118,8 @@ const settings = settingsDoor({
 })
 
 let needsFor: () => Needs = () => realNeeds(held, servedOrigin)
+/** The project's tree of spaces, asked of the host the way the factory asks (`needs.ask`). */
+const treeFor = (root: string): Promise<TreeAt | null> => treeOf(root, needsFor().ask)
 /** For tests: what the factory is given (a clock, an id suffix, the host's word). */
 export function setNeeds(make: (() => Needs) | null): void {
   needsFor = make ?? (() => realNeeds(held, servedOrigin))
@@ -146,13 +149,14 @@ function tools() {
       description:
         'The software-factory jobs of a project, each as { id, title, ref (its issue, owner/repo#n, or null), stage (spec, plan, build, '
         + 'review, counter, judge, waiting, merged, failed), column (where its stage sits on the project\'s own board, or null), place '
-        + '(epic, parts), updatedAt }. `job` says more about one. Give the absolute project directory '
-        + `as project; give epic to keep to one epic. Jobs live at <project>/${KEHIKOT_DIR}/factory/jobs/.`,
+        + '(space, epic, parts), updatedAt }. `job` says more about one. Give the absolute project directory '
+        + 'as project; give space to keep to that space and every space under it. Jobs live in each space\'s folder under '
+        + `<project>/${KEHIKOT_DIR}/ (before the project moved to the tree of spaces, <project>/${KEHIKOT_DIR}/factory/jobs/).`,
       inputSchema: {
         type: 'object',
         properties: {
           project: { type: 'string', description: 'The absolute directory of the project. Required.' },
-          epic: { type: 'string', description: 'Only the jobs started on this epic.' },
+          ...spaceArgument,
         },
         required: ['project'],
       },
@@ -233,6 +237,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<string
   const project = await held(str(doorContext(args).project))
   if (!project.ok) throw new Error(project.why)
   const root = project.path
+  const at = await treeFor(root)
   const followed = project.movedFrom ? `\n\n${DOOR_PROJECT_SAYS.followed(project.movedFrom, root)}` : ''
   if (name === 'reviews') {
     const change = str(args.change, 2000).trim()
@@ -254,22 +259,38 @@ async function call(name: string, args: Record<string, unknown>): Promise<string
     return `${JSON.stringify({ ...publishedRun(root, read.value), state, history: history.slice(-20) }, null, 2)}${followed}`
   }
   if (name === 'jobs') {
-    const epic = str(doorContext(args).epic ?? args.epic, 80)
-    const jobs = listJobs(root).filter((job) => !job.archived && (!epic || job.place?.epic === epic))
-    if (!jobs.length) return `No factory jobs${epic ? ` on the epic ${epic}` : ''} in ${root}.${followed}`
+    const space = within(at, args)
+    const jobs = listJobs(root, at).filter((job) => !job.archived && space(job))
+    if (!jobs.length) return `No factory jobs${space.said ? ` in ${space.said}` : ''} in ${root}.${followed}`
     const board = readSettings(root).board
     return `${JSON.stringify(jobs.map((job) => published(job, board)), null, 2)}${followed}`
   }
-  const read = readJob(root, str(args.job, 80))
+  const read = readJob(root, at, str(args.job, 80))
   if (!read.ok) throw new Error(read.error)
   if (!read.value) throw new Error(`There is no job "${str(args.job, 80)}" in ${root}.`)
   const file = str(args.file, 200)
   if (file) {
-    const content = readJobFile(root, read.value.id, file)
+    const content = readJobFile(root, at, read.value.id, file)
     if (!content.ok) throw new Error(content.error)
     return content.value === null ? `${file} is not written yet.` : content.value
   }
-  return `${JSON.stringify({ ...jobLine(read.value), files: jobFiles(root, read.value.id), history: read.value.history.slice(-20) }, null, 2)}${followed}`
+  return `${JSON.stringify({ ...jobLine(read.value), files: jobFiles(root, at, read.value.id), history: read.value.history.slice(-20) }, null, 2)}${followed}`
+}
+
+/**
+ * Which jobs a door call is about: those in the space it names (`doorSpaceOf`: `space`, else the older `epic`) and
+ * every space under it, by the protocol's one rule (`inSubtree`); every job with no space named. Without a tree from
+ * the host, the older `epic` alone is read.
+ */
+function within(at: TreeAt | null, args: Record<string, unknown>): ((job: Job) => boolean) & { said: string } {
+  const named = { ...args, ...(doorContext(args).epic ? { epic: doorContext(args).epic } : {}) }
+  if (!at) {
+    const epic = str(named.epic, 80)
+    return Object.assign((job: Job) => !epic || job.place?.epic === epic, { said: epic ? `the epic ${epic}` : '' })
+  }
+  const space = doorSpaceOf(named, at.tree)
+  if (!space.ok) throw new Error(space.why)
+  return Object.assign((job: Job) => inSubtree(space.ids, spaceOfPlace(at, job.place)), { said: space.ids.length ? space.said : '' })
 }
 
 interface Rpc {
@@ -306,9 +327,9 @@ async function mcp(rpc: Rpc): Promise<Reply> {
  * ------------------------------------------------------------------ */
 
 /** A job as the board draws it: the state, its files, and a live line when a conversation runs it. */
-function forBoard(root: string, job: Job) {
+function forBoard(root: string, at: TreeAt | null, job: Job) {
   const live = isRunning(job) && job.session ? lately(job.session) : null
-  return { ...job, files: jobFiles(root, job.id), lately: live }
+  return { ...job, files: jobFiles(root, at, job.id), lately: live }
 }
 
 /** A review as the Reviews board draws it: the state, its record's files, and a live line while a conversation runs it. */
@@ -417,11 +438,12 @@ export async function answer(
     const project = await held(str(query.get('project')))
     if (!project.ok) return text(`Factory: ${project.why}\n\nStop.`)
     const id = str(query.get('job'), 80)
+    const at = await treeFor(project.path)
     if (path === '/api/skill/moved') {
-      const kept = moveFailedFor(project.path, id)
+      const kept = moveFailedFor(project.path, at, id)
       return text(kept.ok ? 'Factory: noted; that move is not asked again for this column.\n\nStop.' : `Factory: ${kept.error}\n\nStop.`)
     }
-    return text(withMoves(project.path, linkIssue(project.path, id, str(query.get('ref'), 300), needsFor()), needsFor()))
+    return text(withMoves(project.path, at, linkIssue(project.path, at, id, str(query.get('ref'), 300), needsFor()), needsFor()))
   }
 
   /*
@@ -440,7 +462,7 @@ export async function answer(
     const root = project.path
     const board = readSettings(root).board
     const repo = board ? { kind: board.kind, repo: board.repo } : remoteOf(root)
-    const jobs = listJobs(root)
+    const jobs = listJobs(root, await treeFor(root))
       .filter((job) => !job.archived && job.ref !== null && sameIssue(ref, job.ref, repo))
       .map((job) => published(job, board))
     return ok({ jobs })
@@ -456,7 +478,8 @@ export async function answer(
     const project = await held(str(query.get('projectPath')))
     if (!project.ok) return bad(project.why)
     const root = project.path
-    return ok({ ok: true, root, jobs: listJobs(root).map((job) => forBoard(root, job)), settings: readSettings(root), queue: readQueue(root) })
+    const at = await treeFor(root)
+    return ok({ ok: true, root, jobs: listJobs(root, at).map((job) => forBoard(root, at, job)), settings: readSettings(root), queue: readQueue(root) })
   }
 
   /* The boards the person's own gh/glab finds: the fallback when the host's reading has none. */
@@ -470,7 +493,7 @@ export async function answer(
   if (path === '/api/file' && method === 'GET') {
     const project = await held(str(query.get('projectPath')))
     if (!project.ok) return bad(project.why)
-    const read = readJobFile(project.path, str(query.get('job'), 80), str(query.get('name'), 200))
+    const read = readJobFile(project.path, await treeFor(project.path), str(query.get('job'), 80), str(query.get('name'), 200))
     if (!read.ok) return bad(read.error, 404)
     return ok({ ok: true, text: read.value })
   }
@@ -504,7 +527,7 @@ export async function answer(
     if (!body) return bad('That was not a request.')
     const project = await held(str(body.projectPath))
     if (!project.ok) return bad(project.why)
-    const did = act(project.path, body as unknown as Act, needsFor())
+    const did = act(project.path, await treeFor(project.path), body as unknown as Act, needsFor())
     return did.ok ? ok({ ok: true, said: did.value }) : bad(did.error, 409)
   }
 
@@ -522,6 +545,16 @@ export const stream: Stream = (method, path, query, emit, ticket) => {
   if (method !== 'GET') return { reply: bad('the watch is a GET', 405) }
   const root = projectRoot(query.get('projectPath'))
   if (!root.ok) return { reply: bad(root.error) }
-  const stop = watchProject(root.value, () => emit({ at: Date.now() }, 'changed'))
-  return { close: stop }
+  /* The tree is the host's, and asking takes a moment: the stream is open at once and watched once it has answered. */
+  let stop = (): void => {}
+  let gone = false
+  void treeFor(root.value).then((at) => {
+    if (!gone) stop = watchProject(root.value, at, () => emit({ at: Date.now() }, 'changed'))
+  })
+  return {
+    close: () => {
+      gone = true
+      stop()
+    },
+  }
 }

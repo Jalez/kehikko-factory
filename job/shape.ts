@@ -41,6 +41,8 @@ export const JOB_ID = /^[a-z0-9][a-z0-9-]{0,46}-[0-9a-f]{4}$/
 
 /** Where the job was started, as the host files the conversation (`sessions.placeOf`, place.ts). Absent: unplaced. */
 export const jobPlaceSchema = z.object({
+  /** The space, by ids, root first (`[]` Root), from a host that says spaces; it wins over `epic` and `parts`. */
+  space: z.array(z.string()).optional(),
   epic: z.string().optional(),
   parts: z.array(z.string()).optional(),
   kehikko: z.string().optional(),

@@ -1,5 +1,6 @@
 import { askTheHost, type HostAsk } from './rev/vision.ts'
 import type { JobPlace } from './job/shape.ts'
+import type { TreeAt } from './store.ts'
 
 /**
  * Where a job was started: the place the conversation is filed under, asked of the host by this
@@ -29,4 +30,17 @@ export async function placeOfSession(root: string, session: string, ask: HostAsk
   }
   if (typeof said.kehikko === 'string' && KEY.test(said.kehikko)) place.kehikko = said.kehikko
   return place
+}
+
+/**
+ * The project's tree of spaces, as the host says it (`spaces.tree`, under `spaces:read`): where a job is kept on the
+ * tree of spaces (`store.ts`) and what `/factory next` walks. Null when no host answers, or one too old to.
+ */
+export async function treeOf(root: string, ask: HostAsk = askTheHost): Promise<TreeAt | null> {
+  try {
+    const asked = await ask('spaces.tree', {}, root)
+    return asked.ok ? { tree: asked.data.tree, holds: asked.data.holds ?? [] } : null
+  } catch {
+    return null
+  }
 }

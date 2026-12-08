@@ -110,14 +110,6 @@ export function Screen({ host, api = realApi, press }: { host: Host; api?: Api; 
     return api.watch(projectPath, () => void read())
   }, [api, projectPath, read])
 
-  /* The epic's parts, kept for /factory next (which walks the parts that have no job yet). */
-  const partsKey = JSON.stringify(parts.map((part) => [part.id, part.heading]))
-  useEffect(() => {
-    if (!projectPath || !epic) return
-    void api.act(projectPath, { act: 'parts', epic, parts: parts.map((part) => ({ id: part.id, heading: part.heading })) }).catch(() => undefined)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, projectPath, epic, partsKey])
-
   /* Which kehikko this page is on, what else is on it, and what is selected: /review-factory asks. */
   const kehikkoKey = host.kehikko?.key ?? null
   const modulesKey = JSON.stringify((host.containers ?? []).map((one) => one.module))

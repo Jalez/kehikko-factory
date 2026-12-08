@@ -1,3 +1,4 @@
+import { inSubtree, spaceFromEpicParts } from 'kehikot-module-protocol'
 import type { Anchors } from 'kehikot-module-protocol'
 
 import type { Job, Stage } from '../../job/shape.ts'
@@ -54,16 +55,20 @@ export function anchorOf(job: Job, epic: string | null): Anchors {
 /** What a view needs of a job or a review run: whether it is cleared, and where it was started. */
 export interface Placed {
   archived?: boolean
-  place?: { epic?: string; parts?: string[] } | null
+  place?: { space?: string[]; epic?: string; parts?: string[] } | null
+}
+
+/** The space an item was started in, by ids (`[]`: Root): its `space`, else its epic and parts read the protocol's way. */
+export function spaceOfItem(item: Placed): string[] {
+  return item.place?.space ?? spaceFromEpicParts(item.place?.epic, item.place?.parts ?? [])?.ids ?? []
 }
 
 /**
  * The jobs (or review runs) a view shows; cleared ones never.
  *
  *  - `all`: the whole project, ignoring the epic and the parts.
- *  - `epic`: this epic's. With parts picked, only those whose parts meet the picked ones; a job with
- *    no parts is about the whole epic and shows in every parts view. With none picked, all of the
- *    epic's.
+ *  - `epic`: the space the person is in (the epic and its picked parts, read the protocol's way) and every space
+ *    under it, by the protocol's one rule (`inSubtree`), at any depth; with no epic, Root: everything.
  *
  * Which project is not decided here: the board is read per project path, so nothing of another
  * project is ever in `items`.
@@ -72,9 +77,8 @@ export function inView<J extends Placed>(items: readonly J[], view: 'epic' | 'al
   return items.filter((item) => {
     if (item.archived) return false
     if (view === 'all') return true
-    if (epic === null || item.place?.epic !== epic) return false
-    const parts = item.place.parts ?? []
-    return picked.length === 0 || parts.length === 0 || parts.some((part) => picked.includes(part))
+    const here = spaceFromEpicParts(epic, picked) ?? { ids: [], picked: [] }
+    return inSubtree({ path: here.ids.map((id) => ({ id, name: id })), picked: here.picked }, spaceOfItem(item))
   })
 }
 

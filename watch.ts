@@ -3,7 +3,7 @@ import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { isRunning } from './job/flow.ts'
 import { runIsRunning } from './rev/flow.ts'
 import { listRuns } from './rev/store.ts'
-import { factoryDir, listJobs } from './store.ts'
+import { listJobs, watchedOf, type TreeAt } from './store.ts'
 import { transcriptOf } from './transcript.ts'
 
 /**
@@ -20,7 +20,8 @@ import { transcriptOf } from './transcript.ts'
 export const SETTLE_MS = 200
 export const LOOK_FOR_FOLDER_MS = 3000
 
-export function watchProject(root: string, changed: () => void): () => void {
+/** `at`: the project's tree of spaces as the host said it when the watch began (where each job is kept). */
+export function watchProject(root: string, at: TreeAt | null, changed: () => void): () => void {
   let folder: FSWatcher | null = null
   const transcripts = new Map<string, FSWatcher>()
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -29,7 +30,7 @@ export function watchProject(root: string, changed: () => void): () => void {
 
   const followTranscripts = () => {
     const wanted = new Set<string>()
-    for (const job of listJobs(root)) {
+    for (const job of listJobs(root, at)) {
       if (!isRunning(job) || !job.session) continue
       const path = transcriptOf(job.session)
       if (path) wanted.add(path)
@@ -66,10 +67,14 @@ export function watchProject(root: string, changed: () => void): () => void {
   }
 
   const start = (): boolean => {
-    const dir = factoryDir(root)
+    /* This module's folder; on the tree of spaces the whole `.kehikot`, where only a `modules/factory/` change is news. */
+    const { path: dir, under } = watchedOf(root)
     if (!existsSync(dir)) return false
     try {
-      folder = watch(dir, { recursive: true }, () => settle(true))
+      folder = watch(dir, { recursive: true }, (_event, name) => {
+        if (under !== null && !(typeof name === 'string' && `/${name.replace(/\\/g, '/')}`.includes(`/${under}`))) return
+        settle(true)
+      })
       folder.on('error', () => undefined)
     } catch {
       return false

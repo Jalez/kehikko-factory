@@ -22,8 +22,8 @@ function start(needs: Needs, words = 'Make the greeting shout') {
 const report = (needs: Needs, job: Job, failed: string | null = null) =>
   done({ project: repo.root, job: job.id, step: job.stage, round: String(job.round), session: SESSION, failed }, needs)
 
-const jobNow = () => { const read = readJob(repo.root, ID); if (!read.ok || !read.value) throw new Error("no job"); return read.value }
-const file = (name: string) => join(jobDir(repo.root, ID)!, name)
+const jobNow = () => { const read = readJob(repo.root, null, ID); if (!read.ok || !read.value) throw new Error("no job"); return read.value }
+const file = (name: string) => join(jobDir(repo.root, null, ID)!, name)
 
 /** The agents, standing in: each writes what its prompt asks for. */
 function agentsDo(job: Job, opts: { verdict?: 'APPROVE' | 'CHANGES'; required?: number; ruling?: 'merge' | 'hand-over' } = {}) {
@@ -127,7 +127,7 @@ describe('/factory, from a sentence to a decision', () => {
   test('with the switch on, the judge merges, and the worktree goes once the merge is confirmed', async () => {
     repo = scratchRepo()
     const needs = testNeeds([repo.root])
-    act(repo.root, { act: 'settings', judgeMerges: true }, needs)
+    act(repo.root, null, { act: 'settings', judgeMerges: true }, needs)
     await start(needs)
     const last = await runToRest(needs)
     const job = jobNow()
@@ -145,7 +145,7 @@ describe('/factory, from a sentence to a decision', () => {
     await runToRest(needs)
     writeFileSync(join(repo.root, 'greet.js'), 'export const greet = () => "main went its own way"\n')
     git(repo.root, ['commit', '-qam', 'main moves'])
-    const refused = act(repo.root, { act: 'approve', job: ID }, needs)
+    const refused = act(repo.root, null, { act: 'approve', job: ID }, needs)
     expect(refused.ok).toBe(false)
     expect(jobNow().waiting?.why).toBe('merge-refused')
     expect(existsSync(jobNow().git!.worktree)).toBe(true)
@@ -183,11 +183,11 @@ describe('/factory, from a sentence to a decision', () => {
     const needs = testNeeds([repo.root])
     await start(needs)
     await runToRest(needs)
-    expect(act(repo.root, { act: 'send-back', job: ID, note: 'Only uppercase the name.' }, needs).ok).toBe(true)
+    expect(act(repo.root, null, { act: 'send-back', job: ID, note: 'Only uppercase the name.' }, needs).ok).toBe(true)
     const next = await say({ session: 'session-next-0001', say: 'next', cwd: repo.root }, needs)
     expect(next).toContain('Only uppercase the name.')
     expect([jobNow().stage, jobNow().round]).toEqual(['build', 2])
-    act(repo.root, { act: 'queue', items: [{ text: 'Add a farewell' }] }, needs)
+    act(repo.root, null, { act: 'queue', items: [{ text: 'Add a farewell' }] }, needs)
     const queued = await say({ session: 'session-next-0002', say: 'next', cwd: repo.root }, { ...needs, suffix: () => 'c3d4' })
     expect(queued).toContain('add-a-farewell-c3d4')
   })
@@ -215,18 +215,18 @@ describe('the project\'s own board', () => {
   test('the mapping is kept in settings.json, and a guess moves nothing until confirmed', async () => {
     repo = scratchRepo()
     const needs = testNeeds([repo.root], { github })
-    expect(act(repo.root, { act: 'board', board: { ...board, confirmed: false } }, needs).ok).toBe(true)
+    expect(act(repo.root, null, { act: 'board', board: { ...board, confirmed: false } }, needs).ok).toBe(true)
     expect(readSettings(repo.root).board?.board).toBe('Roadmap')
     const answer = await start(needs, 'Make the greeting shout --issue jalez/app#7')
     expect(answer).not.toContain('MOVE')
-    expect(movesNeeded(repo.root, needs)).toEqual([])
-    expect(act(repo.root, { act: 'board', board: { nope: 1 } }, needs).ok).toBe(false)
+    expect(movesNeeded(repo.root, null, needs)).toEqual([])
+    expect(act(repo.root, null, { act: 'board', board: { nope: 1 } }, needs).ok).toBe(false)
   })
 
   test('a move is issued once per change of column, "no column" moves nothing, and no issue moves nothing', async () => {
     repo = scratchRepo()
     const needs = testNeeds([repo.root], { github })
-    act(repo.root, { act: 'board', board }, needs)
+    act(repo.root, null, { act: 'board', board }, needs)
     const first = await start(needs, 'Make the greeting shout --issue jalez/app#7')
     expect(first).toContain('MOVE first')
     expect(first).toContain('gh project item-add 3 --owner jalez --url https://github.com/jalez/app/issues/7')
@@ -256,7 +256,7 @@ describe('the project\'s own board', () => {
   test('a job with no issue is offered one, and a link makes the board follow it', async () => {
     repo = scratchRepo()
     const needs = testNeeds([repo.root], { github, remote: () => ({ kind: 'github', repo: 'jalez/app' }) })
-    act(repo.root, { act: 'board', board }, needs)
+    act(repo.root, null, { act: 'board', board }, needs)
     const answer = await start(needs)
     expect(answer).toContain(`/factory issue ${ID} new`)
     expect(answer).not.toContain('MOVE')
@@ -270,11 +270,11 @@ describe('the project\'s own board', () => {
   test('a GitLab board moves by label, and a failed move is not asked again for that column', async () => {
     repo = scratchRepo()
     const needs = testNeeds([repo.root])
-    act(repo.root, { act: 'board', board: { kind: 'gitlab', repo: 'group/app', board: 'Development', columns: { spec: 'Doing', build: 'Doing', merged: 'Done' }, confirmed: true } }, needs)
+    act(repo.root, null, { act: 'board', board: { kind: 'gitlab', repo: 'group/app', board: 'Development', columns: { spec: 'Doing', build: 'Doing', merged: 'Done' }, confirmed: true } }, needs)
     const first = await start(needs, 'Make the greeting shout --issue group/app#4')
     expect(first).toContain('glab issue update 4 --repo group/app --label "Doing" --unlabel "Done"')
     const { moveFailedFor } = await import('../factory.ts')
-    moveFailedFor(repo.root, ID)
-    expect(movesNeeded(repo.root, needs)).toEqual([])
+    moveFailedFor(repo.root, null, ID)
+    expect(movesNeeded(repo.root, null, needs)).toEqual([])
   })
 })
