@@ -259,6 +259,32 @@ describe('what the container keeps', () => {
     expect(remembered.at(-1)).toEqual({ other: 1, job: 'a-0001', view: 'reviews' })
   })
 
+  test('a kehikko swap keeps what the space’s instance kept: the host keeps it per instance key (protocol 2.133.0)', async () => {
+    /* As the host does since 2.133.0: one kept value per instance (`<space>:<module>`), whatever kehikko shows it. */
+    const store = new Map<string, unknown>([['greetings:kehikot.factory', { view: 'epic', job: 'a-0001' }]])
+    function Space({ kehikko, instance }: { kehikko: string; instance: string }) {
+      const [, again] = useState(0)
+      const keeping = host({
+        kehikko: { id: 1, key: kehikko, name: kehikko } as Host['kehikko'],
+        kept: store.get(instance) ?? null,
+        read: () => ({ kept: store.get(instance) ?? null }),
+        remember: (next: never) => {
+          store.set(instance, next)
+          again((n) => n + 1)
+        },
+      })
+      return <Screen host={keeping} api={fakeApi([job('a-0001'), job('b-0002')])} />
+    }
+    const drawn = render(<Space kehikko="aaaa1111" instance="greetings:kehikot.factory" />)
+    await waitFor(() => screen.getByTestId('job-view'))
+    drawn.rerender(<Space kehikko="bbbb2222" instance="greetings:kehikot.factory" />)
+    await waitFor(() => screen.getByTestId('job-view'))
+    expect(screen.queryByTestId('board')).toBeNull()
+    /* Another space is another instance, with its own (nothing kept yet: the board). */
+    drawn.rerender(<Space kehikko="bbbb2222" instance="other:kehikot.factory" />)
+    await waitFor(() => screen.getByTestId('board'))
+  })
+
   test('the settings panel is not kept', async () => {
     const remembered: unknown[] = []
     const press = { current: (_p: { item: string; value?: unknown }): unknown => undefined }
