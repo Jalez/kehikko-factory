@@ -119,20 +119,18 @@ const settings = settingsDoor({
 })
 
 let needsFor: () => Needs = () => realNeeds(held, servedOrigin)
-let clock: () => number = Date.now
 /**
  * The project's tree of spaces, asked of the host the way the factory asks (`needs.ask`), once and then again only
  * on the host's news (`tree-cache.ts`): `stamp` is the page's stamp of it, absent for a caller that has none.
  */
-let trees = treeCache((root) => treeOf(root, needsFor().ask), () => clock())
+let trees = treeCache((root) => treeOf(root, needsFor().ask))
 const treeFor = (root: string, stamp?: string | null): Promise<TreeAt | null> => trees.get(root, stamp)
 /** The page's stamp of the host's spaces news (`spaces`, from `contentStamp`), or null when the request carries none. */
 const spacesStamp = (value: unknown): string | null => (typeof value === 'string' ? value.slice(0, 8192) : null)
-/** For tests: what the factory is given (a clock, an id suffix, the host's word). A new word forgets the trees kept. */
-export function setNeeds(make: (() => Needs) | null, now: (() => number) | null = null): void {
+/** For tests: what the factory is given (an id suffix, the host's word). A new word forgets the trees kept. */
+export function setNeeds(make: (() => Needs) | null): void {
   needsFor = make ?? (() => realNeeds(held, servedOrigin))
-  clock = now ?? Date.now
-  trees = treeCache((root) => treeOf(root, needsFor().ask), () => clock())
+  trees = treeCache((root) => treeOf(root, needsFor().ask))
 }
 
 const realReviewNeeds = (): ReviewNeeds => ({ ...realNeeds(held, servedOrigin), cli: runCli, neighbours: realNeighbours })
