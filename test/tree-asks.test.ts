@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import { TICKET, answer, setHostResolve, setNeeds } from '../doors.ts'
 import type { HostAsk } from '../rev/vision.ts'
-import { UNSTAMPED_MS, treeCache } from '../tree-cache.ts'
+import { treeCache } from '../tree-cache.ts'
 import type { TreeAt } from '../store.ts'
 import { scratchRepo, testNeeds } from './repo.ts'
 
@@ -12,7 +12,6 @@ import { scratchRepo, testNeeds } from './repo.ts'
  */
 
 let repo: ReturnType<typeof scratchRepo>
-let now = 0
 const asked: string[] = []
 /** A host that answers `spaces.tree` with an empty tree, counting each ask. */
 const host: HostAsk = async (method) => {
@@ -34,8 +33,7 @@ afterAll(() => {
 const q = (o: Record<string, string>) => new URLSearchParams(o)
 const fresh = () => {
   asked.length = 0
-  now = 0
-  setNeeds(() => testNeeds([repo.root], { ask: host }), () => now)
+  setNeeds(() => testNeeds([repo.root], { ask: host }))
 }
 
 describe('the tree of spaces is asked of the host once, and again only on its news', () => {
@@ -44,35 +42,21 @@ describe('the tree of spaces is asked of the host once, and again only on its ne
     for (let tick = 0; tick < 240; tick++) {
       const board = await answer('GET', '/api/jobs', q({ projectPath: repo.root, spaces: 'spaces * 100' }), null, TICKET)
       expect(board?.status).toBe(200)
-      now += 500
     }
-    expect(treeAsks()).toBeLessThanOrEqual(1)
+    expect(treeAsks()).toBe(1)
   })
 
   test('the host’s news moves the page’s stamp: one more ask, then quiet again', async () => {
     fresh()
     await answer('GET', '/api/jobs', q({ projectPath: repo.root, spaces: 'spaces * 100' }), null, TICKET)
-    for (let tick = 0; tick < 120; tick++) {
-      await answer('GET', '/api/jobs', q({ projectPath: repo.root, spaces: 'spaces * 200' }), null, TICKET)
-      now += 500
-    }
+    for (let tick = 0; tick < 120; tick++) await answer('GET', '/api/jobs', q({ projectPath: repo.root, spaces: 'spaces * 200' }), null, TICKET)
     expect(treeAsks()).toBe(2)
   })
 
-  test('callers with no stamp (another module’s work.status, the agent door): at most one ask a minute', async () => {
+  test('a caller with no stamp (another module’s work.status, the agent door) asks the host each time', async () => {
     fresh()
-    for (let tick = 0; tick < 240; tick++) {
-      await answer('GET', '/api/jobs', q({ ref: 'jalez/app#7', projectPath: repo.root }), null, null)
-      await answer('POST', '/mcp', q({}), { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'jobs', arguments: { project: repo.root } } }, null)
-      now += 500
-    }
-    expect(treeAsks()).toBeLessThanOrEqual(Math.ceil((240 * 500) / UNSTAMPED_MS))
-  })
-
-  test('reads at the same moment share one ask', async () => {
-    fresh()
-    await Promise.all(Array.from({ length: 20 }, () => answer('GET', '/api/jobs', q({ projectPath: repo.root, spaces: 's' }), null, TICKET)))
-    expect(treeAsks()).toBe(1)
+    for (let tick = 0; tick < 3; tick++) await answer('GET', '/api/jobs', q({ ref: 'jalez/app#7', projectPath: repo.root }), null, null)
+    expect(treeAsks()).toBe(3)
   })
 })
 
@@ -80,47 +64,20 @@ describe('treeCache', () => {
   const tree = (n: number): TreeAt => ({ tree: [{ id: `s${n}`, title: `s${n}`, children: [] } as never], holds: [] })
 
   test('a stamp keeps the tree however long; a new stamp reads again', async () => {
-    let clock = 0
     let reads = 0
-    const cache = treeCache(async () => tree(++reads), () => clock)
+    const cache = treeCache(async () => tree(++reads))
     expect(await cache.get('/p', 'a')).toEqual(tree(1))
-    clock += 10 * UNSTAMPED_MS
     expect(await cache.get('/p', 'a')).toEqual(tree(1))
     expect(await cache.get('/p', 'b')).toEqual(tree(2))
     expect(reads).toBe(2)
   })
 
-  test('no stamp: good for UNSTAMPED_MS, then read again', async () => {
-    let clock = 0
+  test('no stamp: read each time, and the kept tree is left as it was', async () => {
     let reads = 0
-    const cache = treeCache(async () => tree(++reads), () => clock)
-    await cache.get('/p')
-    clock += UNSTAMPED_MS - 1
-    await cache.get('/p')
-    expect(reads).toBe(1)
-    clock += 1
-    await cache.get('/p')
-    expect(reads).toBe(2)
-  })
-
-  test('a stamp that moved while a read was out reads once more after it, never answered with the older tree', async () => {
-    let reads = 0
-    let release: (() => void) | null = null
-    const cache = treeCache(
-      () =>
-        new Promise<TreeAt>((resolve) => {
-          const n = ++reads
-          release = () => resolve(tree(n))
-        }),
-    )
-    const first = cache.get('/p', 'a')
-    const second = cache.get('/p', 'b')
-    release!()
-    expect(await first).toEqual(tree(1))
-    await Promise.resolve()
-    await new Promise((settle) => setTimeout(settle, 0))
-    release!()
-    expect(await second).toEqual(tree(2))
+    const cache = treeCache(async () => tree(++reads))
+    await cache.get('/p', 'a')
+    expect(await cache.get('/p')).toEqual(tree(2))
+    expect(await cache.get('/p', 'a')).toEqual(tree(1))
     expect(reads).toBe(2)
   })
 
