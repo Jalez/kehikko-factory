@@ -29,7 +29,6 @@ export type Act =
   | { act: 'archive'; job: string }
   | { act: 'settings'; judgeMerges: boolean }
   | { act: 'queue'; items: { id?: string; text: string; epic?: string | null; parts?: string[] }[] }
-  | { act: 'parts'; epic: string; parts: { id: string; heading: string }[] }
   | { act: 'board'; board: BoardMap | null }
 
 export type BoardRun = Run & { files: string[]; lately: { at: number; line: string } | null }

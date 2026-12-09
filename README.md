@@ -80,7 +80,7 @@ own board stays on the board's settings.
 | Typed in Claude Code | What happens |
 | --- | --- |
 | `/factory <feature> [--angles a,b] [--issue ref]` | start a job |
-| `/factory next` | build what is next: a job you sent back, your queue on the board, or a part of your epic with no job yet |
+| `/factory next` | build what is next: a job you sent back, your queue on the board, or the first space under yours (with nothing under it) that has no job yet |
 | `/factory approve <job>` | merge a job that is waiting for you |
 | `/factory rework <job> <note>` | send it back to the builder with your note, and build it now |
 | `/factory issue <job> new\|<ref>\|none` | open, link or drop the job's issue |
@@ -175,8 +175,10 @@ kehikko with Build Pipeline and a module that keeps your draft reviews has it.
 Build Pipeline provides `work.status`: any module showing an issue can read the stage of Build Pipeline's jobs for
 it at `GET /api/jobs?ref=<ref>&projectPath=…`.
 
-Everything Build Pipeline keeps is in your project under `.kehikot/factory/` (reviews under
-`.kehikot/factory/reviews/<id>/`); the code it builds sits in `../<project>-factory/<job>/` until it
+Everything Build Pipeline keeps is in your project's `.kehikot/`: each job in the folder of the space it
+was started in (`modules/factory/jobs/<id>/`), and the settings, the queue and the reviews in the top
+folder's `modules/factory/` — or, before Kehikot moved the project to its tree of spaces, under
+`.kehikot/factory/` (reviews under `.kehikot/factory/reviews/<id>/`); the code it builds sits in `../<project>-factory/<job>/` until it
 is merged, and a review's checkout in `../<project>-factory/review-<id>/` until the review is done.
 Author rules you say are for all projects are kept in Kehikot's machine folder.
 

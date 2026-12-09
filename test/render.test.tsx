@@ -98,10 +98,10 @@ describe('the boards follow the picked parts', () => {
   const jobs = [wholeEpic, loud, quiet, both, elsewhere]
   const shown = () => ['w-0001', 'l-0002', 'q-0003', 'b-0004', 'e-0005'].filter((id) => screen.queryByTestId(`card-${id}`))
 
-  test('picked parts narrow, and a whole-epic job always shows', async () => {
+  test('a picked part is its space: its jobs and those under it, and nothing above it (the subtree rule)', async () => {
     render(<Screen host={host({ parts: [part('loud', true), part('quiet', false)] })} api={fakeApi(jobs)} />)
     await waitFor(() => screen.getByTestId('board'))
-    expect(shown()).toEqual(['w-0001', 'l-0002', 'b-0004'])
+    expect(shown()).toEqual(['l-0002'])
     expect(screen.getByTestId('summary').textContent).toBe('Jobs on greetings · loud')
   })
 
@@ -132,7 +132,7 @@ describe('the boards follow the picked parts', () => {
     render(<Screen host={host({ parts: [part('loud', true), part('quiet', false)] })} api={{ ...fakeApi([]), reviews: async () => reviews }} press={press as never} />)
     await react(async () => void press.current({ item: 'view', value: 'reviews' }))
     await waitFor(() => screen.getByTestId('review-board'))
-    expect(seen()).toEqual(['app-1-0001', 'app-2-0002'])
+    expect(seen()).toEqual(['app-2-0002'])
     expect(screen.getByTestId('summary').textContent).toBe('Reviews on greetings · loud')
     cleanup()
     render(<Screen host={host({ parts: [] })} api={{ ...fakeApi([]), reviews: async () => reviews }} press={press as never} />)

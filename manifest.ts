@@ -40,7 +40,7 @@ export const HELP = {
       points: [
         'Every job ends with you unless you turn on Let the judge merge approved jobs by itself for the project. It is off by default.',
         'A change that conflicts with main is never merged: the job is handed back to you.',
-        'The builder works in its own worktree and branch beside your project, never in your checkout. Jobs are kept under the project’s .kehikot/factory folder.',
+        'The builder works in its own worktree and branch beside your project, never in your checkout. Jobs are kept in the folder of the space they were started in, under the project’s .kehikot folder.',
         'Every setting is yours alone: an agent asking to change one is refused.',
       ],
     },
@@ -136,7 +136,8 @@ export const DECLARED: Manifest = manifestSchema.parse({
      or URL; the same key Kehikot's official list gives it. */
   icon: 'lucide:factory',
   version: VERSION,
-  dataVersion: 1,
+  /* 2: on the tree of spaces, each job's folder in the space it was started in, the rest in Root's (`store.ts`). */
+  dataVersion: 2,
   summary: 'A build pipeline on your kehikko: builds judged by a panel of agents, and /review-factory for accurate, transparent reviews of pull and merge requests.',
   tags: ['agents', 'review', 'code'],
   guidance:
@@ -172,7 +173,8 @@ export const DECLARED: Manifest = manifestSchema.parse({
        `services:read` (2.81.0): who provides the draft review, the checklists, the epic's document and
        diagrams that /review-factory writes into (`services.find`, rev/neighbours.ts).
        `sessions:place` (2.85.0): which epic, parts and kehikko a conversation is filed under (place.ts). */
-    uses: ['activity:report', 'trackers:read', 'view:navigate', 'epics:read', 'steps:read', 'parts:read', 'state:keep', 'services:read', 'sessions:place'],
+    /* spaces:read for `spaces.tree`, from the server: where each job is kept on the tree of spaces, and what /factory next walks. */
+    uses: ['activity:report', 'trackers:read', 'view:navigate', 'epics:read', 'steps:read', 'parts:read', 'state:keep', 'services:read', 'sessions:place', 'spaces:read'],
     storage: true,
     prompt: false,
     /* "All epics" (protocol 2.9.0), for a host before the `project` mode above (2.29.0). */
