@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { LIMITS, activityItemsSchema, pickedParts, trackerColumnsResult, trackerReadingResult, type HeaderItem, type PressValue } from 'kehikot-module-protocol'
+import { CONTENT_SPACES, LIMITS, activityItemsSchema, contentStamp, pickedParts, trackerColumnsResult, trackerReadingResult, type HeaderItem, type PressValue } from 'kehikot-module-protocol'
 import { Cover, coverFor, useHost, useKept, useServerStanding, type Host as ProtocolHost, type KeepsFor } from 'kehikot-module-protocol/client/react'
 
 import { ID } from '../manifest.ts'
@@ -85,17 +85,39 @@ export function Screen({ host, api = realApi, press }: { host: Host; api?: Api; 
 
   /* ---- Reading, live ---------------------------------------------------- */
 
+  /* The host's news of the tree of spaces (`CONTENT_SPACES`): handed to the server with each read, which asks the
+     host for the tree again only when this moved (tree-cache.ts), and a move is itself a reason to read — jobs are
+     kept on the tree. Never a clock. */
+  const spaces = contentStamp(host.context?.content, { sources: [CONTENT_SPACES] })
+  const spacesNow = useRef(spaces)
+  spacesNow.current = spaces
+
+  /* One read at a time: news that lands while one is out asks for one more after it, never one per change. */
+  const reading = useRef<{ out: boolean; again: boolean }>({ out: false, again: false })
+  const latest = useRef<() => Promise<void>>(async () => {})
   const read = useCallback(async () => {
     if (!projectPath) return
+    if (reading.current.out) {
+      reading.current.again = true
+      return
+    }
+    reading.current = { out: true, again: false }
     try {
-      const [jobs, runs] = await Promise.all([api.board(projectPath), api.reviews(projectPath)])
+      const [jobs, runs] = await Promise.all([api.board(projectPath, spacesNow.current), api.reviews(projectPath)])
+      /* A read for a project this page has since left is not shown: the one after it reads the project it is on. */
+      if (latest.current !== read) return
       setBoard(jobs)
       setReviews(runs)
       setTrouble(null)
     } catch (error) {
-      setTrouble(error instanceof Error ? error.message : String(error))
+      if (latest.current === read) setTrouble(error instanceof Error ? error.message : String(error))
+    } finally {
+      const again = reading.current.again
+      reading.current = { out: false, again: false }
+      if (again) void latest.current()
     }
   }, [api, projectPath])
+  latest.current = read
 
   useEffect(() => {
     /* The open job and review stay: they are kept for this container, and one that is not in this
@@ -106,6 +128,13 @@ export function Screen({ host, api = realApi, press }: { host: Host; api?: Api; 
     void read()
     return api.watch(projectPath, () => void read())
   }, [api, projectPath, read])
+
+  const spacesRead = useRef(spaces)
+  useEffect(() => {
+    if (spacesRead.current === spaces) return
+    spacesRead.current = spaces
+    void read()
+  }, [spaces, read])
 
   /* Which kehikko this page is on, what else is on it, and what is selected: /review-factory asks. */
   const kehikkoKey = host.kehikko?.key ?? null

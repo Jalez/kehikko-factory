@@ -17,6 +17,7 @@ import { DECLARED, ID, JOBS_ROUTE, VERSION } from './manifest.ts'
 import { serveFrom, servedOrigin, skillAt, skillDeclarations } from './skills.ts'
 import { jobFiles, listJobs, projectRoot, readJob, readJobFile, readJson, readQueue, readSettings, spaceOfPlace, writeSettings, type TreeAt } from './store.ts'
 import { treeOf } from './place.ts'
+import { treeCache } from './tree-cache.ts'
 import { SETTINGS, SETTINGS_FILE, valuesOf, withValue } from './settings.ts'
 import { lately } from './transcript.ts'
 import { watchProject } from './watch.ts'
@@ -118,11 +119,20 @@ const settings = settingsDoor({
 })
 
 let needsFor: () => Needs = () => realNeeds(held, servedOrigin)
-/** The project's tree of spaces, asked of the host the way the factory asks (`needs.ask`). */
-const treeFor = (root: string): Promise<TreeAt | null> => treeOf(root, needsFor().ask)
-/** For tests: what the factory is given (a clock, an id suffix, the host's word). */
-export function setNeeds(make: (() => Needs) | null): void {
+let clock: () => number = Date.now
+/**
+ * The project's tree of spaces, asked of the host the way the factory asks (`needs.ask`), once and then again only
+ * on the host's news (`tree-cache.ts`): `stamp` is the page's stamp of it, absent for a caller that has none.
+ */
+let trees = treeCache((root) => treeOf(root, needsFor().ask), () => clock())
+const treeFor = (root: string, stamp?: string | null): Promise<TreeAt | null> => trees.get(root, stamp)
+/** The page's stamp of the host's spaces news (`spaces`, from `contentStamp`), or null when the request carries none. */
+const spacesStamp = (value: unknown): string | null => (typeof value === 'string' ? value.slice(0, 8192) : null)
+/** For tests: what the factory is given (a clock, an id suffix, the host's word). A new word forgets the trees kept. */
+export function setNeeds(make: (() => Needs) | null, now: (() => number) | null = null): void {
   needsFor = make ?? (() => realNeeds(held, servedOrigin))
+  clock = now ?? Date.now
+  trees = treeCache((root) => treeOf(root, needsFor().ask), () => clock())
 }
 
 const realReviewNeeds = (): ReviewNeeds => ({ ...realNeeds(held, servedOrigin), cli: runCli, neighbours: realNeighbours })
@@ -478,7 +488,7 @@ export async function answer(
     const project = await held(str(query.get('projectPath')))
     if (!project.ok) return bad(project.why)
     const root = project.path
-    const at = await treeFor(root)
+    const at = await treeFor(root, spacesStamp(query.get('spaces')))
     return ok({ ok: true, root, jobs: listJobs(root, at).map((job) => forBoard(root, at, job)), settings: readSettings(root), queue: readQueue(root) })
   }
 
@@ -493,7 +503,7 @@ export async function answer(
   if (path === '/api/file' && method === 'GET') {
     const project = await held(str(query.get('projectPath')))
     if (!project.ok) return bad(project.why)
-    const read = readJobFile(project.path, await treeFor(project.path), str(query.get('job'), 80), str(query.get('name'), 200))
+    const read = readJobFile(project.path, await treeFor(project.path, spacesStamp(query.get('spaces'))), str(query.get('job'), 80), str(query.get('name'), 200))
     if (!read.ok) return bad(read.error, 404)
     return ok({ ok: true, text: read.value })
   }
@@ -527,7 +537,7 @@ export async function answer(
     if (!body) return bad('That was not a request.')
     const project = await held(str(body.projectPath))
     if (!project.ok) return bad(project.why)
-    const did = act(project.path, await treeFor(project.path), body as unknown as Act, needsFor())
+    const did = act(project.path, await treeFor(project.path, spacesStamp(body.spaces)), body as unknown as Act, needsFor())
     return did.ok ? ok({ ok: true, said: did.value }) : bad(did.error, 409)
   }
 
@@ -548,7 +558,7 @@ export const stream: Stream = (method, path, query, emit, ticket) => {
   /* The tree is the host's, and asking takes a moment: the stream is open at once and watched once it has answered. */
   let stop = (): void => {}
   let gone = false
-  void treeFor(root.value).then((at) => {
+  void treeFor(root.value, spacesStamp(query.get('spaces'))).then((at) => {
     if (!gone) stop = watchProject(root.value, at, () => emit({ at: Date.now() }, 'changed'))
   })
   return {
