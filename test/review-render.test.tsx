@@ -145,3 +145,42 @@ describe('the Reviews board', () => {
     expect(items[1]!.detail).toContain('/review-factory resume app-9-0000')
   })
 })
+
+describe('the rows of the changes under review (#548)', () => {
+  test('are asked when the host says its tracker reading landed, never on a clock, and handed only when they differ', async () => {
+    const asked: unknown[] = []
+    const acts: ReviewAct[] = []
+    const row = { ref: 'gh#7', tracker: 'github', host: 'github.com', repo: 'o/r', number: 7, kind: 'issue', state: 'open', title: 'Seven', url: 'https://github.com/o/r/issues/7', readAt: '2026-12-09T08:00:00.000Z' }
+    let rows: unknown[] = [row]
+    const reviews: ReviewBoard = { root: '/work/app', runs: [drafted], questions: [], settings: DEFAULT_REVIEW_SETTINGS }
+    const api = fakeApi(reviews, acts)
+    /* The host's `request` is one function for the page's life, as `useHost`'s is. */
+    const request: Host['request'] = async (method, params) => {
+      asked.push([method, params])
+      return method === 'tracker.get' ? { rows } : { boards: [] }
+    }
+    const on = (at: string | null) => host({ context: { tracker: { at, refreshing: false } } as unknown as Host['context'], request })
+    const gets = () => asked.filter((one) => (one as [string])[0] === 'tracker.get').length
+    const handed = () => acts.filter((one) => one.act === 'rows').length
+    const shown = render(<Screen host={on('2026-12-09T08:00:00Z')} api={api} />)
+    await waitFor(() => expect(handed()).toBe(1))
+    expect(gets()).toBe(1)
+    /* The same reading again: nothing is asked. */
+    shown.rerender(<Screen host={on('2026-12-09T08:00:00Z')} api={api} />)
+    await react(async () => await new Promise((done) => setTimeout(done, 20)))
+    expect(gets()).toBe(1)
+    /* A new reading that says the same: asked, and not handed again. */
+    shown.rerender(<Screen host={on('2026-12-09T08:05:00Z')} api={api} />)
+    await waitFor(() => expect(gets()).toBe(2))
+    await react(async () => await new Promise((done) => setTimeout(done, 20)))
+    expect(handed()).toBe(1)
+    /* One that moved: handed. */
+    rows = [{ ...row, title: 'Seven, renamed' }]
+    shown.rerender(<Screen host={on('2026-12-09T08:10:00Z')} api={api} />)
+    await waitFor(() => expect(handed()).toBe(2))
+  })
+  test('the page holds no timer for them', async () => {
+    const source = await Bun.file(new URL('../src/app.tsx', import.meta.url)).text()
+    expect(source).not.toContain('setInterval')
+  })
+})
