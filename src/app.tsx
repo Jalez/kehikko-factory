@@ -26,7 +26,7 @@ type PressAnswer = string | true | void
 
 /** What the screen needs from the host. A plain object, so a test can draw the board without one. */
 export type Host = Pick<ProtocolHost, 'where' | 'projectPath' | 'epic' | 'parts' | 'header' | 'activity' | 'request'> &
-  Partial<Pick<ProtocolHost, 'kehikko' | 'containers' | 'selection' | 'scope' | 'footer' | 'drawsFooter' | 'ready'>> &
+  Partial<Pick<ProtocolHost, 'kehikko' | 'containers' | 'selection' | 'scope' | 'footer' | 'drawsFooter' | 'ready' | 'context'>> &
   Partial<KeepsFor>
 
 /**
@@ -51,9 +51,6 @@ function useKeeps(host: Host): KeepsFor {
 
 const isView = (value: unknown): value is View => value === 'epic' || value === 'reviews'
 const isId = (value: unknown): value is string | null => value === null || typeof value === 'string'
-
-/** How often the page hands the host's rows of the changes under review to the server, for re-review signals. */
-export const ROWS_EVERY_MS = 2 * 60 * 1000
 
 export function App() {
   const press = useRef<(press: Press) => PressAnswer>(() => 'Build Pipeline is not ready yet.')
@@ -119,24 +116,33 @@ export function Screen({ host, api = realApi, press }: { host: Host; api?: Api; 
     void api.reviewAct(projectPath, { act: 'seen', kehikko: kehikkoKey, modules: [ID, ...(JSON.parse(modulesKey) as string[])], selection: JSON.parse(selectionKey) as string[] }).catch(() => undefined)
   }, [api, projectPath, kehikkoKey, modulesKey, selectionKey])
 
-  /* The host's rows of the changes under review (protocol 2.7.0 fields), for the re-review signals. */
+  /* The host's rows of the changes under review (protocol 2.7.0 fields), for the re-review signals: asked when the
+     changes under review are others, and when the host says its tracker reading landed (`context.tracker.at`,
+     `reacts: ['tracker']`), never on a clock; handed to the server only when they differ from the rows last handed (#548). */
   const refsKey = JSON.stringify([...new Set((reviews?.runs ?? []).filter((run) => !run.archived).map((run) => run.change.ref))].sort())
+  const trackerAt = host.context?.tracker?.at ?? null
+  const handed = useRef<string | null>(null)
   const { request } = host
   useEffect(() => {
     const refs = JSON.parse(refsKey) as string[]
     if (!projectPath || !refs.length) return
-    const hand = async () => {
+    let live = true
+    void (async () => {
       try {
         const reading = trackerReadingResult.safeParse(await request('tracker.get', { refs: refs.slice(0, LIMITS.TRACKER_ASK) }))
-        if (reading.success) await api.reviewAct(projectPath, { act: 'rows', rows: reading.data.rows })
+        if (!live || !reading.success) return
+        const print = JSON.stringify([projectPath, reading.data.rows])
+        if (print === handed.current) return
+        handed.current = print
+        await api.reviewAct(projectPath, { act: 'rows', rows: reading.data.rows })
       } catch {
         /* No host, or it would not answer: nothing is due. */
       }
+    })()
+    return () => {
+      live = false
     }
-    void hand()
-    const timer = setInterval(() => void hand(), ROWS_EVERY_MS)
-    return () => clearInterval(timer)
-  }, [api, projectPath, request, refsKey])
+  }, [api, projectPath, request, refsKey, trackerAt])
 
   /* ---- What is shown ---------------------------------------------------- */
 
