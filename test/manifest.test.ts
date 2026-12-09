@@ -12,7 +12,7 @@ describe('the manifest', () => {
   })
 
   test('follows the parts, reports to the Inbox, reads the boards and the epic, and offers the factory skills', () => {
-    expect(MANIFEST.reacts).toEqual(['parts', 'tracker'])
+    expect(MANIFEST.reacts).toEqual(['parts', 'tracker', 'content'])
     expect(MANIFEST.declares.uses).toEqual(['activity:report', 'trackers:read', 'view:navigate', 'epics:read', 'steps:read', 'parts:read', 'state:keep', 'services:read', 'sessions:place', 'spaces:read'])
     expect(MANIFEST.declares.skills?.map((one) => one.name)).toEqual(['factory', 'review-factory'])
     expect(MANIFEST.declares.storage).toBe(true)

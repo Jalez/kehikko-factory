@@ -64,7 +64,8 @@ export interface Columns {
 }
 
 export interface Api {
-  board(projectPath: string): Promise<Board>
+  /** `spaces`: the page's stamp of the host's spaces news (`contentStamp` of `CONTENT_SPACES`), so the server asks the host for the tree only when it moved. */
+  board(projectPath: string, spaces?: string): Promise<Board>
   file(projectPath: string, job: string, name: string): Promise<string | null>
   act(projectPath: string, act: Act): Promise<string>
   watch(projectPath: string, changed: () => void): () => void
@@ -77,8 +78,8 @@ export interface Api {
 }
 
 export const api: Api = {
-  async board(projectPath) {
-    const body = answered(await ask<Board & { ok: true }>('./api/jobs', { query: { projectPath }, ticket: true }))
+  async board(projectPath, spaces) {
+    const body = answered(await ask<Board & { ok: true }>('./api/jobs', { query: { projectPath, ...(spaces === undefined ? {} : { spaces }) }, ticket: true }))
     return { root: body.root, jobs: body.jobs, settings: body.settings, queue: body.queue }
   },
   async file(projectPath, job, name) {

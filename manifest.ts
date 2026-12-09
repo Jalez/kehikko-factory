@@ -117,6 +117,12 @@ export const PREFERRED_PORT = 8040
  * The re-review signals weigh the host's rows of the changes under review. The page asks `tracker.get` for them again
  * when the host says its reading landed (`context.tracker.at` moved), and never on a clock.
  *
+ * ## `reacts: ['content']`
+ *
+ * Jobs are kept on the tree of spaces. The page follows the host's news of the tree (`CONTENT_SPACES` in
+ * `context.content`), reads the board again when it moves, and hands its stamp to the server, which asks the host for
+ * `spaces.tree` again only then (tree-cache.ts) — never on a clock, never on every read.
+ *
  * ## `declares.settings`
  *
  * The judge-merge switch, the review switches and the door rules, in the host's Settings and behind
@@ -168,7 +174,7 @@ export const DECLARED: Manifest = manifestSchema.parse({
     about: 'The jobs of the build pipeline in a project, and each job\'s files; the /review-factory reviews and their records. Read-only.',
   },
   extensions: { emits: [], consumes: [] },
-  reacts: ['parts', 'tracker'],
+  reacts: ['parts', 'tracker', 'content'],
   declares: {
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
     /* `epics:read`, `steps:read` and `parts:read` (protocol 2.21.0): a review weighs a change
