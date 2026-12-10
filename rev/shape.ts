@@ -99,7 +99,8 @@ export const runSchema = z.object({
   session: z.string().nullable(),
   /** Started by Build Pipeline itself, as a background session, for a re-review. */
   background: z.boolean().default(false),
-  place: z.object({ epic: z.string().optional(), parts: z.array(z.string()).optional(), kehikko: z.string().optional() }).nullable(),
+  /** Where the asking conversation is filed (`placeOfSession`): its `space` by ids when the host says one — its own place, which the Inbox reports — beside its epic, picked parts and kehikko. */
+  place: z.object({ space: z.array(z.string()).optional(), epic: z.string().optional(), parts: z.array(z.string()).optional(), kehikko: z.string().optional() }).nullable(),
   change: changeSchema,
   /** 1 for the first review of the change; 2 and 3 for re-reviews. */
   round: z.number().int().min(1).max(MAX_ROUNDS),
