@@ -2,6 +2,7 @@ import { LIMITS, type ActivityItem } from 'kehikot-module-protocol'
 
 import type { Run } from '../../rev/shape.ts'
 import { RUN_RUNNING } from '../../rev/shape.ts'
+import { itemPlace } from './inbox.ts'
 
 /**
  * What the Reviews board adds to Build Pipeline's Inbox list (the page sends ONE whole list: jobs and
@@ -18,10 +19,8 @@ export const DONE_FOR_MS = 24 * 60 * 60 * 1000
 
 const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`)
 
-function placeOf(run: Run): ActivityItem['place'] | undefined {
-  if (!run.place?.epic) return undefined
-  return { epic: run.place.epic, ...(run.place.parts?.length ? { parts: run.place.parts.slice(0, LIMITS.PLACE_PARTS) } : {}), ...(run.place.kehikko ? { kehikko: run.place.kehikko } : {}) }
-}
+/** The asking conversation's own space, never its picks: the same rule as a job's (`itemPlace`). */
+const placeOf = (run: Run): ActivityItem['place'] | undefined => itemPlace(run.place)
 
 const sinceOf = (at: string) => {
   const n = Date.parse(at)

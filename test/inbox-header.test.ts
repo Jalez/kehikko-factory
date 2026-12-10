@@ -24,6 +24,18 @@ describe('the Inbox', () => {
   test('a job with no place belongs to the project', () => {
     expect(inboxItems([at({ place: null, stage: 'waiting' })])[0]!.place).toBeUndefined()
   })
+
+  test('the place is the asking conversation’s own space, never the parts it picked there (Jalez/kehikko#672)', () => {
+    const placeOf = (place: Job['place']) => inboxItems([at({ place, stage: 'waiting' })])[0]!.place
+    /* Asked from P with A picked: P's. */
+    expect(placeOf({ space: ['greetings'], epic: 'greetings', parts: ['loud'], kehikko: 'k-main' })).toEqual({ epic: 'greetings', space: ['greetings'], kehikko: 'k-main' })
+    expect(placeOf({ space: ['greetings'], epic: 'greetings', parts: ['loud', 'quiet'] })).toEqual({ epic: 'greetings', space: ['greetings'] })
+    /* Asked from A: A's; and the same deeper. */
+    expect(placeOf({ space: ['greetings', 'loud'], epic: 'greetings', parts: ['loud'] })).toEqual({ epic: 'greetings', parts: ['loud'], space: ['greetings', 'loud'] })
+    expect(placeOf({ space: ['greetings', 'loud', 'caps'], epic: 'greetings', parts: ['loud'] })).toEqual({ epic: 'greetings', parts: ['loud'], space: ['greetings', 'loud', 'caps'] })
+    /* A job kept without a space (an older host) is said as it was kept. */
+    expect(placeOf({ epic: 'greetings', parts: ['loud'] })).toEqual({ epic: 'greetings', parts: ['loud'] })
+  })
 })
 
 describe('the header', () => {

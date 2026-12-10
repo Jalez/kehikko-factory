@@ -6,7 +6,7 @@ import { Screen, type Host } from '../src/app.tsx'
 import { checklistProgress } from '../src/board/review-columns.ts'
 import { reviewInboxItems } from '../src/board/review-inbox.ts'
 import { newRun } from '../rev/flow.ts'
-import { DEFAULT_REVIEW_SETTINGS, type Run } from '../rev/shape.ts'
+import { DEFAULT_REVIEW_SETTINGS, runSchema, type Run } from '../rev/shape.ts'
 import type { Api, BoardRun, ReviewAct, ReviewBoard } from '../src/wire/api.ts'
 import { CHANGE } from './fixtures.ts'
 
@@ -143,6 +143,16 @@ describe('the Reviews board', () => {
       ['review-author:alice', 'attention'],
     ])
     expect(items[1]!.detail).toContain('/review-factory resume app-9-0000')
+  })
+
+  test('a review’s Inbox place is the asking conversation’s own space, never the parts it picked there (Jalez/kehikko#672)', () => {
+    const placeOf = (place: Run['place']) => reviewInboxItems([run('app-8-c3d4', { stage: 'reviewing', place })], [])[0]!.place
+    expect(placeOf({ space: ['greetings'], epic: 'greetings', parts: ['loud'], kehikko: 'k1' })).toEqual({ epic: 'greetings', space: ['greetings'], kehikko: 'k1' })
+    expect(placeOf({ space: ['greetings', 'loud'], epic: 'greetings', parts: ['loud'] })).toEqual({ epic: 'greetings', parts: ['loud'], space: ['greetings', 'loud'] })
+    expect(placeOf({ epic: 'greetings', parts: ['loud'] })).toEqual({ epic: 'greetings', parts: ['loud'] })
+    /* A run keeps the space it was started in when it is read back. */
+    const kept = newRun({ id: 'app-1-0000', change: CHANGE, session: null, place: { space: ['greetings'], epic: 'greetings', parts: ['loud'] }, now: '2026-10-21T12:00:00.000Z' })
+    expect(runSchema.parse(JSON.parse(JSON.stringify(kept))).place).toEqual({ space: ['greetings'], epic: 'greetings', parts: ['loud'] })
   })
 })
 
