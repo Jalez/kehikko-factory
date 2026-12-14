@@ -10,7 +10,7 @@ import { SCOPE_IS_THE_PERSONS, headerItems, decisionRefusal, type View } from '@
 import { footerItems } from '@/board/footer'
 import { inboxItems } from '@/board/inbox'
 import { reviewInboxItems } from '@/board/review-inbox'
-import { HeaderMenus } from '@/components/header-menus'
+import { HeaderFallback } from 'kehikot-module-protocol/client/header-fallback'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Card } from '@/view/card'
@@ -26,6 +26,7 @@ type PressAnswer = string | true | void
 
 /** What the screen needs from the host. A plain object, so a test can draw the board without one. */
 export type Host = Pick<ProtocolHost, 'where' | 'projectPath' | 'epic' | 'parts' | 'header' | 'activity' | 'request'> &
+  Partial<Pick<ProtocolHost, 'drawsHeader' | 'headerPressed'>> &
   Partial<Pick<ProtocolHost, 'kehikko' | 'containers' | 'selection' | 'scope' | 'footer' | 'drawsFooter' | 'ready' | 'context'>> &
   Partial<KeepsFor>
 
@@ -288,8 +289,8 @@ export function Screen({ host, api = realApi, press }: { host: Host; api?: Api; 
           <span className="min-w-0 flex-1 truncate text-xs text-[var(--muted-foreground)]" data-testid="summary">
             {summary(shownJobs, view, epic, picked, shownRuns, shownQuestions.length, scope)}
           </span>
-          {/* Settings is a toggle in the header now; alone on its own port the page draws the header's menus. */}
-          {host.where === 'unhosted' ? <HeaderMenus items={menus} onPress={onPress} /> : null}
+          {/* Settings is a toggle in the header now; where no host draws the header, the page draws its items itself. */}
+          <HeaderFallback host={host} items={menus} onPress={onPress} className="relative shrink-0" />
         </header>
       )}
       {said && !footed ? (
