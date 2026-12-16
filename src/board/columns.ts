@@ -1,5 +1,4 @@
 import { inSubtree, spaceFromEpicParts } from 'kehikot-module-protocol'
-import type { Anchors } from 'kehikot-module-protocol'
 
 import type { Job, Stage } from '../../job/shape.ts'
 
@@ -40,16 +39,6 @@ export function stageLine(job: Pick<Job, 'stage' | 'round' | 'waiting'>): string
     default:
       return job.stage
   }
-}
-
-/**
- * Which part(s) of the epic a job is about (`reacts: ['parts']`): the parts it was started on, or
- * the whole epic when it was started on the epic itself. A job started elsewhere has no anchor here.
- */
-export function anchorOf(job: Job, epic: string | null): Anchors {
-  if (!job.place?.epic || job.place.epic !== epic) return []
-  if (job.place.parts?.length) return job.place.parts.map((part) => ({ part }))
-  return [{ whole: true }]
 }
 
 /** What a view needs of a job or a review run: whether it is cleared, and where it was started. */

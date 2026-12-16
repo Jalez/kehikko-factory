@@ -61,13 +61,6 @@ export function ruleFor(root: string, author: string): AuthorRule | null {
   return own(project, author) ?? own(readMachine(), author)
 }
 
-export function listRules(root: string): AuthorRule[] {
-  const project = readJsonFile<RulesFile>(root, 'review-authors', empty())
-  const machine = readMachine()
-  const all = { ...machine.rules, ...project.rules }
-  return Object.values(all).sort((a, b) => a.author.localeCompare(b.author))
-}
-
 export function setRule(root: string, author: string, sentence: string, allProjects: boolean, now: string): Result<AuthorRule> {
   if (!LOGIN.test(author)) return { ok: false, error: `"${author.slice(0, 60)}" is not a login.` }
   const parsed = parseRule(sentence)
