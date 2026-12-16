@@ -134,11 +134,7 @@ export function setNeeds(make: (() => Needs) | null): void {
 }
 
 const realReviewNeeds = (): ReviewNeeds => ({ ...realNeeds(held, servedOrigin), cli: runCli, neighbours: realNeighbours })
-let reviewNeedsFor: () => ReviewNeeds = realReviewNeeds
-/** For tests: what `/review-factory` is given (stand-ins for gh and the services it uses). */
-export function setReviewNeeds(make: (() => ReviewNeeds) | null): void {
-  reviewNeedsFor = make ?? realReviewNeeds
-}
+const reviewNeedsFor: () => ReviewNeeds = realReviewNeeds
 
 const str = (value: unknown, max = 4096): string => (typeof value === 'string' ? value.slice(0, max) : '')
 

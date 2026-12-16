@@ -17,7 +17,7 @@ import type { Budget } from './shape.ts'
  *    are counted apart, being cheap.
  */
 
-export const SIZES = {
+const SIZES = {
   small: { pointsPerReviewer: 4, filesBeyondDiff: 5, tokens: 150_000 },
   medium: { pointsPerReviewer: 6, filesBeyondDiff: 10, tokens: 300_000 },
   large: { pointsPerReviewer: 8, filesBeyondDiff: 20, tokens: 600_000 },
