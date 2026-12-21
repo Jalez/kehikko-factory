@@ -1,3 +1,4 @@
+@UC-FACTORY-005
 Feature: Map an issue to a board
 
   Scenario: Confirm a mapping before moving a linked issue

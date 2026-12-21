@@ -1,10 +1,14 @@
+import { useCase } from './use-cases.ts'
 import { describe, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
 // The pinned protocol predates the shared runner. Accept only plain scenarios.
 export function journey(name: string, bind: () => Record<string, () => void | Promise<void>>) {
   const source = readFileSync(new URL('../behaviour/' + name + '.feature', import.meta.url), 'utf8')
-  const [title, ...cases] = source.trim().split(/^\s*Scenario: /m)
+  const [tag, ...body] = source.trim().split(/\r?\n/)
+  const expected = '@' + useCase(name)
+  if (tag !== expected) throw Error(name + '.feature must start with ' + expected)
+  const [title, ...cases] = body.join('\n').split(/^\s*Scenario: /m)
   if (!title?.startsWith('Feature: ') || !cases.length) throw Error(name)
   const defined = Object.keys(bind())
   const unused = new Set(defined)
