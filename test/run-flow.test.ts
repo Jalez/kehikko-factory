@@ -106,3 +106,43 @@ describe('a review run', () => {
     expect(moved.waiting?.said).toContain('re-run to review the new commits')
   })
 })
+
+import { journey } from './journey.ts'
+
+journey('reviews', () => {
+  let run: Run
+  return {
+    'a gathered change without a checklist'() {
+      run = gathered(newRun({ id: 'app-7-a1b2', change: CHANGE, session: 's', place: null, now: NOW }))
+    },
+    'the planner proposes a checklist'() {
+      run = go(run, plan(true))
+    },
+    'planning waits for my answer'() {
+      expect(run.waiting?.why).toBe('checklist')
+      expect(runIsRunning(run)).toBe(false)
+    },
+    'I accept the checklist'() {
+      run = go(run, { kind: 'checklist', checklists: [{ id: 'c', name: 'Quality', items: [] }], angles: run.plan!.angles })
+    },
+    'a reviewer raises a risk'() {
+      run = go(run, reviewed([point]))
+    },
+    'the adversary gets a turn'() {
+      expect(run.stage).toBe('challenging')
+    },
+    'the adversary concedes and the judge drafts the review'() {
+      run = go(run, { kind: 'challenged', challenges: [{ point: 'p1', concede: true, case: '', evidence: [] }], adversaryCloses: false })
+      run = go(go(run, judged(false, true)), drafted(false))
+    },
+    'the draft waits for me'() {
+      expect([run.stage, run.waiting?.why]).toEqual(['waiting', 'drafted'])
+    },
+    'I send it'() {
+      run = go(run, { kind: 'sent', by: 'person' })
+    },
+    'the review is sent'() {
+      expect(run.stage).toBe('sent')
+    },
+  }
+})

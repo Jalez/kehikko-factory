@@ -146,3 +146,80 @@ describe('a job moves through its stages', () => {
     expect(advance(built(), { kind: 'archive' }, DEFAULT_SETTINGS, NOW).ok).toBe(false)
   })
 })
+
+import { journey } from './journey.ts'
+
+journey('jobs', () => {
+  let job: Job
+  let settings = DEFAULT_SETTINGS
+  let merge: string | null = null
+  function approveBuild() {
+    job = go(job, { kind: 'review', verdicts: { security: 'approve', tests: 'approve' } })
+    const result = advance(job, judged(0), settings, NOW)
+    if (!result.ok) throw Error(result.why)
+    job = result.job
+    merge = result.merge
+  }
+  return {
+    'I start a dark mode job'() {
+      job = fresh()
+    },
+    'I accept the spec and plan and build on a separate branch'() {
+      job = go(go(job, { kind: 'spec' }), { kind: 'plan', angles: ANGLES })
+      job = go(go(job, { kind: 'worktree', git: GIT }), { kind: 'build' })
+    },
+    'security and tests review the build'() {
+      expect(job.stage).toBe('review')
+      expect(job.angles.map(a => a.id)).toEqual(['security', 'tests'])
+    },
+    'security objects and the judge requires one fix after counterargument'() {
+      job = go(job, { kind: 'review', verdicts: { security: 'changes', tests: 'approve' } })
+      job = go(go(job, { kind: 'counter' }), judged(1))
+    },
+    'round two asks only for the security fix'() {
+      expect([job.stage, job.round, job.required]).toEqual(['build', 2, [{ angle: 'security', point: 'fix 0' }]])
+    },
+    'a built job'() {
+      job = built()
+    },
+    'the panel approves it'() {
+      approveBuild()
+    },
+    'the job waits for me without merging'() {
+      expect([job.waiting?.why, merge]).toEqual(['judge-approved', null])
+    },
+    'I approve and main conflicts'() {
+      const request = advance(job, { kind: 'approve', by: 'person' }, settings, NOW)
+      expect(request.ok && request.merge).toBe('person')
+      job = go(job, { kind: 'merge-refused', why: 'conflict' })
+    },
+    'the board returns it to me'() {
+      expect([job.stage, job.waiting?.why]).toEqual(['waiting', 'merge-refused'])
+    },
+    'I send it back from the board'() {
+      job = go(job, { kind: 'rework', note: 'use system theme', now: false })
+    },
+    'the note waits and approval is blocked'() {
+      expect(job.note).toBe('use system theme')
+      expect(advance(job, { kind: 'approve', by: 'person' }, settings, NOW).ok).toBe(false)
+    },
+    'another session resumes it'() {
+      job = go(job, { kind: 'resume', session: 'session-next' })
+    },
+    'the second build starts'() {
+      expect([job.stage, job.round]).toEqual(['build', 2])
+    },
+    'I enable judge merges'() {
+      settings = { ...settings, judgeMerges: true }
+    },
+    'the judge requests a merge'() {
+      expect(merge).toBe('judge')
+    },
+    'the merge succeeds'() {
+      job = go(job, { kind: 'merged', by: 'judge', commit: 'abc', cleaned: true, left: null })
+    },
+    'the job is merged'() {
+      expect(job.stage).toBe('merged')
+    },
+  }
+})
