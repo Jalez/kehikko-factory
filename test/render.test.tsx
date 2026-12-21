@@ -294,3 +294,34 @@ describe('what the container keeps', () => {
     expect(remembered).toEqual([])
   })
 })
+
+import { journey } from './journey.ts'
+
+journey('board', () => {
+  const acts: Act[] = []
+  return {
+    'a waiting job and a job in another epic'() {
+      render(<Screen host={host()} api={fakeApi([job('b-0002', { stage: 'waiting', waiting: { why: 'judge-approved', said: 'Ready' } }), job('a-0001', { place: { epic: 'other' } })], acts)} />)
+    },
+    async 'I open the waiting card'() {
+      fireEvent.click(await screen.findByTestId('card-b-0002'))
+    },
+    async 'I see the spec and issue command but no unrelated card'() {
+      await waitFor(() => expect(screen.getByTestId('file-text').textContent).toContain('Shout.'))
+      expect(screen.getByTestId('issue').textContent).toContain('/factory issue b-0002 new')
+      expect(screen.queryByTestId('card-a-0001')).toBeNull()
+    },
+    'I press approve'() {
+      fireEvent.click(screen.getByTestId('approve'))
+    },
+    'approval has not been submitted'() {
+      expect(acts.filter(a => a.act === 'approve')).toEqual([])
+    },
+    async 'I confirm'() {
+      await react(async () => fireEvent.click(screen.getByTestId('approve')))
+    },
+    'only that job is approved'() {
+      expect(acts.filter(a => a.act === 'approve')).toEqual([{ act: 'approve', job: 'b-0002' }])
+    },
+  }
+})

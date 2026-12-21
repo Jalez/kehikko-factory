@@ -94,3 +94,25 @@ describe('when to review again', () => {
     expect(() => backgroundArgs({ ...run, id: '../x' })).toThrow()
   })
 })
+
+import { journey } from './journey.ts'
+
+journey('follow-up', () => {
+  let change: TrackerRow
+  const rule = parseRule('2 hours after the last push with new commits and every point answered')
+  return {
+    'an open discussion three hours after a push'() {
+      change = row({ lastPushAt: '2026-10-21T15:00:00.000Z', discussions: { resolved: 1, unresolved: 1 } })
+    },
+    'the review is not due'() {
+      if (!rule.ok) throw Error(rule.why)
+      expect(due(rule.rule, change, last(), NOW).due).toBe(false)
+    },
+    'the author resolves the last point'() {
+      change = { ...change, discussions: { resolved: 2, unresolved: 0 } }
+    },
+    'another review is due'() {
+      expect(rule.ok && due(rule.rule, change, last(), NOW).due).toBe(true)
+    },
+  }
+})

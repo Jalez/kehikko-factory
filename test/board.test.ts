@@ -101,3 +101,27 @@ describe('finding the boards with the person\'s CLI', () => {
     }
   })
 })
+
+import { journey } from './journey.ts'
+
+journey('tracker', () => {
+  let confirmed = false
+  const ids = { owner: 'jalez', number: 3, projectId: 'P', fieldId: 'F', options: { Todo: 'o1' } }
+  const move = () => moveFor(job, { ...board, confirmed }, ids)
+  return {
+    'a linked issue and a suggested mapping'() {
+      expect(job.ref).toBe('jalez/app#7')
+      expect(board.columns.spec).toBe('Todo')
+    },
+    'the suggestion alone moves nothing'() {
+      expect(move()).toBeNull()
+    },
+    'I confirm the mapping'() {
+      confirmed = true
+    },
+    'the issue can move to Todo once'() {
+      expect(move()?.kind).toBe('move')
+      expect(moveFor({ ...job, column: 'Todo' }, board, ids)).toBeNull()
+    },
+  }
+})
