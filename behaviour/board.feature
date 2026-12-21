@@ -1,3 +1,4 @@
+@UC-FACTORY-001
 Feature: Find a job and inspect its files
 
   Scenario: Open an in-scope card and confirm approval

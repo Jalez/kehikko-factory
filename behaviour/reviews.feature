@@ -1,3 +1,4 @@
+@UC-FACTORY-004
 Feature: Review a pinned change
 
   Scenario: Accept a proposed checklist and release the draft
